@@ -518,9 +518,11 @@ export function parseStatementDetails(details, paidIn, withdrawn) {
   let reference = "";
   let working = clean;
 
-  // Extract account reference: "Acc. 12345", "Account No. 12345", "for account 12345"
+  // Extract explicit account / mobile reference cleanly without clipping words like "Account"
+  // e.g. "Equity Paybill Account Acc. 0766103120", "KPLC PREPAID Acc. 14234567890",
+  // "AIRTEL MONEY. for Mobile No. 254751864245"
   const accMatch = working.match(
-    /(?:\s+(?:Acc\.?|Account(?:\s+No\.?)?|for\s+account)\s*[:#-]?\s*)(.+)$/i
+    /(?:\s+\bAcc\.\s*|\s+\bAccount\s+No\.?\s*|\s+\bfor\s+(?:account|Mobile\s+No\.?)\s+)[:#-]?\s*(.+)$/i
   );
   if (accMatch) {
     reference = accMatch[1].trim().replace(/[.\s]+$/, "");
@@ -537,14 +539,14 @@ export function parseStatementDetails(details, paidIn, withdrawn) {
     internalTransfer = true;
   } else if (/\breversal\b/i.test(lower)) {
     transactionType = "Reversal";
-  } else if (/\b(?:fuliza|overdraft|od\s+loan)\b/i.test(lower)) {
-    transactionType = /\brepayment\b/i.test(lower)
-      ? "Fuliza Repayment"
-      : "Fuliza / Overdraft";
+  } else if (/\bod\s+loan\s+repayment\b|\bfuliza\b.*\brepayment\b/i.test(lower)) {
+    transactionType = "Fuliza Repayment";
+  } else if (/\boverdraft\s+of\s+credit\s+party\b/i.test(lower)) {
+    transactionType = "Fuliza / Overdraft";
   } else if (/\b(?:m-shwari|mshwari|kcb\s*m-?pesa|lock\s+savings)\b/i.test(lower)) {
     transactionType = direction === "In" ? "Transfer from Savings" : "Transfer to Savings";
     internalTransfer = true;
-  } else if (/\b(?:withdraw|withdrawal)\b/i.test(lower)) {
+  } else if (/\b(?:withdraw|withdrawal)\b/i.test(lower) && direction === "Out") {
     transactionType = "Cash Withdrawal";
   } else if (/\b(?:deposit|cash\s+in)\b/i.test(lower) && direction === "In") {
     transactionType = "Cash Deposit";
@@ -552,7 +554,7 @@ export function parseStatementDetails(details, paidIn, withdrawn) {
     transactionType = "Airtime Purchase";
   } else if (
     /\b(?:pay\s*bill|paybill|utility|online\s+payment)\b/i.test(lower) ||
-    (direction === "Out" && reference !== "")
+    (direction === "Out" && reference !== "" && !/\boffnet\b/i.test(lower))
   ) {
     transactionType = "Pay Bill";
   } else if (
@@ -574,21 +576,25 @@ export function parseStatementDetails(details, paidIn, withdrawn) {
   // Strip common Safaricom statement prefixes to isolate counterparty + number
   let partyBlock = working
     .replace(
-      /^(?:Customer\s+Transfer(?:\s+of\s+Funds)?\s+to|Small\s+Business\s+Transfer\s+to|Funds\s+received\s+from|Business\s+Payment\s+from|Salary\s+Payment\s+from|B2C\s+Payment\s+from|Promotion\s+Payment\s+from|Pay\s*Bill(?:\s+Online)?\s+to|Merchant\s+Payment(?:\s+Online)?\s+to|Buy\s+Goods(?:\s+Online)?\s+to|Customer\s+Withdrawal\s+At\s+Agent\s+Till|Withdrawal\s+at\s+Agent(?:\s+Till)?|Customer\s+Deposit\s+of\s+Funds\s+at\s+Agent\s+Till|Agent\s+Deposit\s+at|Airtime\s+Purchase(?:\s+for)?|OD\s+Loan\s+Repayment\s+to|OverDraft\s+of\s+Credit\s+Party\s+to)\s*[-:]?\s*/i,
+      /^(?:Customer\s+Transfer(?:\s+of\s+Funds)?(?:\s+Fuliza\s+M-?Pesa)?\s+to|Customer\s+Payment\s+to\s+Small\s+Business(?:\s+Fuliza\s+M-?Pesa)?\s+to|Small\s+Business\s+Transfer\s+to|Offnet\s+C2B\s+Transfer\s+to|Funds\s+received\s+from|Transfer\s+from\s+Bank|Business\s+Payment\s+from|Salary\s+Payment\s+from|B2C\s+Payment\s+from|Promotion\s+Payment\s+from|Unit\s+Trust\s+Invest\s+To|Unit\s+Trust\s+Withdraw\s+From|Pay\s*Bill(?:\s+Online)?(?:\s+Fuliza\s+M-?Pesa)?\s+to|Merchant\s+Payment(?:\s+Online)?(?:\s+Fuliza\s+M-?Pesa)?\s+to|Buy\s+Goods(?:\s+Online)?\s+to|Customer\s+Withdrawal\s+At\s+Agent\s+Till|Withdrawal\s+at\s+Agent(?:\s+Till)?|(?:Customer\s+)?Deposit\s+of\s+Funds\s+at\s+Agent\s+Till|Agent\s+Deposit\s+at|Customer\s+Bundle\s+Purchase\s+to|Airtime\s+Purchase(?:\s+with\s+Fuliza|\s+for)?|OD\s+Loan\s+Repayment\s+to|OverDraft\s+of\s+Credit\s+Party(?:\s+to)?)\s*[-:]?\s*/i,
       ""
     )
+    .replace(/\s+to\s+Customer\s+via\s+API$/i, "")
+    .replace(/\s+by\s*-\s*(?:\+?254|0)\d[\d*]+.*$/i, "")
     .trim();
 
   // Extract phone number or agent/till/paybill number
   let phoneOrAgent = "";
   let party = partyBlock;
 
-  // Pattern A: "254712345678 - JOHN DOE" or "0712***345 - JOHN DOE" or "0712***345 JOHN DOE"
+  // Pattern A: "254712345678 - JOHN DOE" or "0712***345 JOHN DOE"
   const leadingPhoneMatch = partyBlock.match(
     /^(?<phone>(?:\+?254\d{9}|254\d{1,3}\*{3,6}\d{2,4}|0\d{9}|0\d{3}\*{3,5}\d{2,4}))\s*[-–]?\s*(?<party>.*)$/
   );
-  // Pattern B: "400200 - COOPERATIVE BANK" (Paybill / Till / Agent number 5-8 digits)
-  const leadingCodeMatch = partyBlock.match(/^(?<number>\d{5,8})\s*[-–]\s*(?<party>.+)$/);
+  // Pattern B: "400200 - COOPERATIVE BANK" or "4093441SAFARICOM DATA BUNDLES" (5-8 digit code)
+  const leadingCodeMatch = partyBlock.match(
+    /^(?<number>\d{5,8})(?:\s*[-–]\s*|\s*(?=[A-Z]))(?<party>.+)$/
+  );
   // Pattern C: "JOHN DOE - 0712***345" or "JOHN DOE 0712345678"
   const trailingPhoneMatch = partyBlock.match(
     /^(?<party>.+?)\s*[-–]?\s+(?<phone>(?:\+?254\d{9}|254\d{1,3}\*{3,6}\d{2,4}|0\d{9}|0\d{3}\*{3,5}\d{2,4}))$/
@@ -605,8 +611,11 @@ export function parseStatementDetails(details, paidIn, withdrawn) {
     party = trailingPhoneMatch.groups.party.replace(/^[-–.\s]+|[-–.\s]+$/g, "");
   }
 
-  // Handle "via ..." or "Agent ..." cleanup
-  party = normaliseWhitespace(party).replace(/^[-–.\s]+|[-–.\s]+$/g, "");
+  // Clean up wrapped hyphen artifacts like "M- PESA"
+  party = normaliseWhitespace(party)
+    .replace(/\bM-\s+PESA\b/g, "M-PESA")
+    .replace(/^[-–.\s]+|[-–.\s]+$/g, "");
+
   if (!party) {
     if (transactionType === "Airtime Purchase") {
       party = "Safaricom Airtime";
@@ -698,6 +707,7 @@ export function parseStatementRows(rows, metadata = {}) {
   }
 
   // Group rows by Receipt No. so transaction charge rows fold into their parent transaction
+  // (including 3-row Fuliza groups: OverDraft Inflow + Principal Outflow + Charge Outflow)
   const byReceipt = new Map();
   validRows.forEach((r) => {
     const key = r.receiptNo || `__ROW_${r.pdfIndex}`;
@@ -719,13 +729,46 @@ export function parseStatementRows(rows, metadata = {}) {
       }
     }
 
-    if (primaryRows.length === 1 && chargeRows.length >= 1) {
-      const parent = primaryRows[0];
-      const totalFee = chargeRows.reduce((sum, c) => sum + c.withdrawn, 0);
+    // Track charges attached to specific primary rows
+    const attachedCharges = new Map();
+    const orphanCharges = [];
 
-      // Choose the post-fee balance if charge balance matches parent.balance - totalFee
+    for (const charge of chargeRows) {
+      let target = null;
+      // 1. Exact post-fee balance match: parent.balance - charge.withdrawn === charge.balance
+      if (charge.balance != null) {
+        target = primaryRows.find(
+          (p) =>
+            p.withdrawn > 0 &&
+            p.balance != null &&
+            Math.abs(p.balance - charge.withdrawn - charge.balance) < 0.025
+        );
+      }
+      // 2. Fallback: unique outgoing primary row in this receipt group
+      if (!target) {
+        const outgoingPrimaries = primaryRows.filter((p) => p.withdrawn > 0);
+        if (outgoingPrimaries.length === 1) {
+          target = outgoingPrimaries[0];
+        } else if (primaryRows.length === 1) {
+          target = primaryRows[0];
+        }
+      }
+
+      if (target) {
+        if (!attachedCharges.has(target)) attachedCharges.set(target, []);
+        attachedCharges.get(target).push(charge);
+      } else {
+        orphanCharges.push(charge);
+      }
+    }
+
+    // Emit each primary row (with any folded charges)
+    for (const parent of primaryRows) {
+      const charges = attachedCharges.get(parent) || [];
+      const totalFee = charges.reduce((sum, c) => sum + c.withdrawn, 0);
+
       let finalBalance = parent.balance;
-      for (const c of chargeRows) {
+      for (const c of charges) {
         if (
           c.balance != null &&
           finalBalance != null &&
@@ -734,21 +777,28 @@ export function parseStatementRows(rows, metadata = {}) {
           finalBalance = c.balance;
         }
       }
-      // Fallback for descending order: the charge row appearing earlier in PDF is later in time
       if (
+        charges.length > 0 &&
         finalBalance === parent.balance &&
         parent.balance != null &&
-        chargeRows[0].balance != null &&
-        chargeRows[0].balance < parent.balance
+        charges[0].balance != null &&
+        charges[0].balance < parent.balance
       ) {
-        finalBalance = chargeRows[0].balance;
+        finalBalance = charges[0].balance;
       }
 
-      const combinedRaw = [parent.rawLine, ...chargeRows.map((c) => `[Charge] ${c.rawLine}`)].join(
-        " || "
-      );
+      const combinedRaw =
+        charges.length > 0
+          ? [parent.rawLine, ...charges.map((c) => `[Charge] ${c.rawLine}`)].join(" || ")
+          : parent.rawLine;
+
       const parsed = parseStatementDetails(parent.details, parent.paidIn, parent.withdrawn);
-      const amount = parsed.direction === "In" ? parent.paidIn : parent.withdrawn;
+      const amount =
+        parsed.direction === "In"
+          ? parent.paidIn
+          : parsed.direction === "Out"
+            ? parent.withdrawn
+            : 0.0;
       const chronoOrder = isDescending ? totalRows - parent.pdfIndex : parent.pdfIndex + 1;
 
       records.push(
@@ -768,58 +818,28 @@ export function parseStatementRows(rows, metadata = {}) {
           sourceOrder: chronoOrder,
         })
       );
-    } else {
-      // Standalone rows (either no charge row, or orphan charge row, or multiple distinct rows)
-      for (const item of group) {
-        const parsed = parseStatementDetails(item.details, item.paidIn, item.withdrawn);
-        const amount =
-          parsed.direction === "In"
-            ? item.paidIn
-            : parsed.direction === "Out"
-              ? item.withdrawn
-              : 0.0;
-        const chronoOrder = isDescending ? totalRows - item.pdfIndex : item.pdfIndex + 1;
+    }
 
-        // If it's a standalone orphan charge row, treat amount as 0 and fee as withdrawn
-        // so Transaction Cost & Total Debit & Net M-PESA Change all stay consistent!
-        if (parsed.transactionType === "Transaction Charge") {
-          records.push(
-            buildRecord({
-              transactionId: item.receiptNo,
-              timestamp: item.timestamp,
-              transactionType: "Transaction Charge",
-              direction: "Out",
-              amount: 0.0,
-              party: "Safaricom M-PESA",
-              phoneOrAgent: "",
-              reference: "",
-              fee: item.withdrawn,
-              balanceAfter: item.balance,
-              internalTransfer: false,
-              rawMessage: item.rawLine,
-              sourceOrder: chronoOrder,
-            })
-          );
-        } else {
-          records.push(
-            buildRecord({
-              transactionId: item.receiptNo,
-              timestamp: item.timestamp,
-              transactionType: parsed.transactionType,
-              direction: parsed.direction,
-              amount,
-              party: parsed.party,
-              phoneOrAgent: parsed.phoneOrAgent,
-              reference: parsed.reference,
-              fee: 0.0,
-              balanceAfter: item.balance,
-              internalTransfer: parsed.internalTransfer,
-              rawMessage: item.rawLine,
-              sourceOrder: chronoOrder,
-            })
-          );
-        }
-      }
+    // Emit any genuinely orphaned charge rows so balance reconciliation still stays exact
+    for (const item of orphanCharges) {
+      const chronoOrder = isDescending ? totalRows - item.pdfIndex : item.pdfIndex + 1;
+      records.push(
+        buildRecord({
+          transactionId: item.receiptNo,
+          timestamp: item.timestamp,
+          transactionType: "Transaction Charge",
+          direction: "Out",
+          amount: 0.0,
+          party: "Safaricom M-PESA",
+          phoneOrAgent: "",
+          reference: "",
+          fee: item.withdrawn,
+          balanceAfter: item.balance,
+          internalTransfer: false,
+          rawMessage: item.rawLine,
+          sourceOrder: chronoOrder,
+        })
+      );
     }
   }
 

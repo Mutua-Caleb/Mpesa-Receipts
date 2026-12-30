@@ -28,7 +28,7 @@ export class PdfPasswordError extends Error {
 
 const RECEIPT_CODE_REGEX = /^(?=[A-Z0-9]{8,14}$)(?=.*\d)(?=.*[A-Z])[A-Z0-9]+$/i;
 const FOOTER_OR_HEADER_NOISE =
-  /^(?:Page\s+\d+\s+of\s+\d+|Disclaimer\b|Safaricom\b|This\s+statement\b|For\s+any\s+queries|Customer\s+Care|M-?PESA\s+STATEMENT|DETAILED\s+STATEMENT|SUMMARY\b|TRANSACTION\s+TYPE\b|TOTAL\s+[\d,.-]+)/i;
+  /^(?:Page\s+\d+\s+of\s+\d+|Disclaimer\b|Safaricom\b|This\s+statement\b|For\s+any\s+queries|Customer\s+Care|M-?PESA\s+STATEMENT|DETAILED\s+STATEMENT|SUMMARY\b|TRANSACTION\s+TYPE\b|TOTAL\s+[\d,.-]+)|For\s+self-help\s+dial|www\.safaricom\.co\.ke|@SafaricomPLC|Terms\s+and\s+conditions\s+apply/i;
 
 /**
  * Group PDF text items into horizontal visual lines sorted top-to-bottom, left-to-right.
@@ -89,7 +89,9 @@ function extractStatementMetadata(firstPageLines) {
     const line = joinedLines[i];
     if (/DETAILED\s+STATEMENT/i.test(line)) break;
 
-    const nameMatch = line.match(/Customer\s+Name\s*:?\s*(.+?)(?=\s+(?:Mobile|Date|Statement|Email|$))/i);
+    const nameMatch = line.match(
+      /Customer\s+Name\s*:?\s*(.+?)(?=\s+(?:Mobile|Date|Request|Statement|Email)|$)/i
+    );
     if (nameMatch && !metadata.customerName) {
       metadata.customerName = normaliseWhitespace(nameMatch[1]);
     }
@@ -99,12 +101,14 @@ function extractStatementMetadata(firstPageLines) {
       metadata.mobileNumber = normaliseWhitespace(phoneMatch[1]);
     }
 
-    const dateMatch = line.match(/Date\s+of\s+Statement\s*:?\s*(.+?)(?=\s+(?:Statement\s+Period|Mobile|$))/i);
+    const dateMatch = line.match(
+      /(?:Date\s+of\s+Statement|Request\s+Date)\s*:?\s*(.+?)(?=\s+(?:Statement\s+Period|Mobile|Email)|$)/i
+    );
     if (dateMatch && !metadata.statementDate) {
       metadata.statementDate = normaliseWhitespace(dateMatch[1]);
     }
 
-    const periodMatch = line.match(/Statement\s+Period\s*:?\s*(.+)$/i);
+    const periodMatch = line.match(/Statement\s+Period\s*:?\s*(.+?)(?=\s+(?:Request|Date)|$)/i);
     if (periodMatch && !metadata.statementPeriod) {
       metadata.statementPeriod = normaliseWhitespace(periodMatch[1]);
     }
@@ -118,8 +122,9 @@ function extractStatementMetadata(firstPageLines) {
  * for the 7 standard columns:
  * receiptNo, completionTime, details, status, paidIn, withdrawn, balance
  *
- * Handles both single-line headers and two-line wrapped Safaricom headers
- * (e.g. "Transaction\nStatus", "Paid\nIn", "Receipt\nNo.", "Completion\nTime").
+ * Handles both centered Safaricom headers (where Details text starts far left of the
+ * centered "Details" heading, and right-aligned numbers extend past their headings)
+ * and left-aligned / two-line wrapped headers.
  */
 function detectTableHeader(line) {
   const lower = line.text.toLowerCase();
@@ -178,31 +183,37 @@ function detectTableHeader(line) {
   if (found.length < 5) return null;
   found.sort((a, b) => a.startX - b.startX);
 
-  // Build non-overlapping horizontal buckets using smart boundaries
-  const columns = found.map((col, idx) => {
-    const prev = idx > 0 ? found[idx - 1] : null;
-    const next = idx < found.length - 1 ? found[idx + 1] : null;
+  // Compute exact inter-column split points first so adjacent columns never overlap or gap
+  const splits = [-Infinity];
+  for (let i = 0; i < found.length - 1; i++) {
+    const left = found[i];
+    const right = found[i + 1];
+    let split = (left.endX + right.startX) / 2;
 
-    let minX = idx === 0 ? -Infinity : (prev.endX + col.startX) / 2;
-    let maxX = idx === found.length - 1 ? Infinity : (col.endX + next.startX) / 2;
+    if (left.key === "completionTime" && right.key === "details") {
+      // Safaricom centers the "Details" heading inside a wide column while left-aligning
+      // body text immediately after Completion Time (~3-6pt past completionTime.endX).
+      split = Math.min(left.endX + 3.5, right.startX - 4);
+    } else if (left.key === "details" && right.key === "status") {
+      split = right.startX - 4;
+    } else if (
+      (left.key === "paidIn" && right.key === "withdrawn") ||
+      (left.key === "withdrawn" && right.key === "balance")
+    ) {
+      // Right-aligned numbers extend past their centered header right edge; lean closer
+      // to the next column's startX when there is generous whitespace.
+      split = Math.max(split, right.startX - 12);
+    }
 
-    if (col.key === "details" && next) {
-      maxX = next.startX - 4;
-    }
-    if (prev && prev.key === "details") {
-      minX = col.startX - 4;
-    }
-    if (col.key === "completionTime" && next && next.key === "details") {
-      maxX = next.startX - 4;
-    }
-    if (prev && prev.key === "completionTime" && col.key === "details") {
-      minX = col.startX - 4;
-    }
+    splits.push(split);
+  }
+  splits.push(Infinity);
 
-    return { ...col, minX, maxX };
-  });
-
-  return columns;
+  return found.map((col, idx) => ({
+    ...col,
+    minX: splits[idx],
+    maxX: splits[idx + 1],
+  }));
 }
 
 /**
@@ -299,8 +310,11 @@ function extractTableRowsFromPages(pagesLines) {
 
       const cells = mapLineToColumns(line, activeColumns);
       const candidateReceipt = (cells.receiptNo || "").split(/\s+/)[0] || "";
+      const hasRowFields = Boolean(
+        cells.completionTime || cells.status || cells.paidIn || cells.withdrawn || cells.balance
+      );
 
-      if (RECEIPT_CODE_REGEX.test(candidateReceipt)) {
+      if (RECEIPT_CODE_REGEX.test(candidateReceipt) && hasRowFields) {
         flush();
         currentRow = {
           receiptNo: candidateReceipt.toUpperCase(),
