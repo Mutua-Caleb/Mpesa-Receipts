@@ -1,0 +1,495 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>M-PESA Statement to Excel — Cash-Flow Workbook Converter</title>
+    <meta
+      name="description"
+      content="Unlock password-protected Safaricom M-PESA PDF statements or SMS exports right in your browser and export a formatted multi-sheet Excel cash-flow workbook."
+    />
+    <link
+      rel="icon"
+      type="image/svg+xml"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 36'%3E%3Crect width='36' height='36' rx='10' fill='%23138a4b'/%3E%3Cpath d='M20 9H12a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V15l-6-6z' fill='none' stroke='white' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cpath d='M20 9v6h6M14 19h8M14 23h6' fill='none' stroke='white' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="./css/styles.css" />
+  </head>
+  <body>
+    <header class="site-header">
+      <div class="header-inner">
+        <a href="./" class="brand" id="brand-home">
+          <span class="brand-mark" aria-hidden="true">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+              <polyline points="14 2 14 8 20 8" />
+              <line x1="8" y1="13" x2="16" y2="13" />
+              <line x1="8" y1="17" x2="14" y2="17" />
+            </svg>
+          </span>
+          <span class="brand-text">
+            <span class="brand-name">M-PESA Receipts</span>
+            <span class="brand-sub">PDF &amp; SMS to Excel Cash-Flow Workbook</span>
+          </span>
+        </a>
+
+        <div class="privacy-note" title="Files and passwords are processed locally in your browser memory">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
+            <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+          </svg>
+          <span>100% private — runs locally in your browser</span>
+        </div>
+      </div>
+    </header>
+
+    <main class="main-container">
+      <!-- ==================== INTAKE STAGE ==================== -->
+      <section id="intake-stage" class="intake-shell" aria-label="Upload M-PESA Statement">
+        <div class="hero-header">
+          <h1>Turn your M-PESA PDF into a clean Excel workbook</h1>
+          <p>
+            Upload a password-protected Safaricom M-PESA PDF statement or SMS export to extract
+            transactions, reconcile balances, separate fees &amp; ZIIDI transfers, and download a
+            ready-to-use <code>.xlsx</code> workbook.
+          </p>
+        </div>
+
+        <div class="mode-tabs-wrap">
+          <div class="mode-tabs" role="tablist" aria-label="Input source">
+            <button
+              type="button"
+              id="mode-file-tab"
+              class="mode-tab"
+              role="tab"
+              aria-selected="true"
+              aria-controls="mode-file-panel"
+            >
+              Upload PDF / Text File
+            </button>
+            <button
+              type="button"
+              id="mode-paste-tab"
+              class="mode-tab"
+              role="tab"
+              aria-selected="false"
+              aria-controls="mode-paste-panel"
+            >
+              Paste SMS Text
+            </button>
+          </div>
+        </div>
+
+        <div class="surface-card">
+          <!-- File Upload Mode -->
+          <div id="mode-file-panel" role="tabpanel" aria-labelledby="mode-file-tab">
+            <input
+              type="file"
+              id="file-input"
+              class="sr-only"
+              accept=".pdf,.txt,application/pdf,text/plain"
+            />
+
+            <div
+              id="dropzone"
+              class="dropzone"
+              role="button"
+              tabindex="0"
+              aria-label="Choose or drag and drop an M-PESA PDF statement or text export"
+            >
+              <div class="dropzone-icon" aria-hidden="true">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                  <polyline points="17 8 12 3 7 8" />
+                  <line x1="12" y1="3" x2="12" y2="15" />
+                </svg>
+              </div>
+              <p class="dropzone-title">Drop your M-PESA PDF statement here</p>
+              <p class="dropzone-subtitle">or click to browse from your device</p>
+              <span class="dropzone-hint">Supports password-protected Safaricom PDF statements &amp; .txt SMS exports</span>
+            </div>
+
+            <!-- Selected File Bar (visible once file is picked) -->
+            <div id="file-selected-bar" class="file-selected-bar hidden">
+              <div class="file-meta">
+                <span id="selected-file-badge" class="file-badge">PDF</span>
+                <div style="min-width: 0">
+                  <div id="selected-file-name" class="file-name">statement.pdf</div>
+                  <div id="selected-file-size" class="file-size">0 KB</div>
+                </div>
+              </div>
+              <button type="button" id="change-file-btn" class="btn btn-ghost">Change file</button>
+            </div>
+
+            <!-- PDF Password Form (always visible for quick entry, highlighted if PDF asks for password) -->
+            <form id="pdf-form" class="password-section" novalidate>
+              <div class="field-label-row">
+                <label for="pdf-password-input" class="field-label">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
+                    <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+                  </svg>
+                  <span id="password-label-text">PDF Password (optional if unlocked)</span>
+                </label>
+                <span class="field-help">Usually your National ID or 6-digit Safaricom code</span>
+              </div>
+
+              <div class="password-row">
+                <div class="input-wrap">
+                  <input
+                    type="password"
+                    id="pdf-password-input"
+                    class="text-input"
+                    placeholder="Enter M-PESA PDF password"
+                    autocomplete="off"
+                    spellcheck="false"
+                  />
+                  <button
+                    type="button"
+                    id="toggle-password-btn"
+                    class="toggle-visibility-btn"
+                    aria-label="Show password"
+                    title="Show password"
+                  >
+                    <svg id="eye-icon-open" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+                      <circle cx="12" cy="12" r="3" />
+                    </svg>
+                    <svg id="eye-icon-closed" class="hidden" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24" />
+                      <line x1="1" y1="1" x2="23" y2="23" />
+                    </svg>
+                  </button>
+                </div>
+
+                <button type="submit" id="extract-pdf-btn" class="btn btn-primary" disabled>
+                  <span id="extract-btn-label">Extract Transactions</span>
+                </button>
+              </div>
+            </form>
+          </div>
+
+          <!-- Paste SMS Text Mode -->
+          <div id="mode-paste-panel" class="hidden" role="tabpanel" aria-labelledby="mode-paste-tab">
+            <label for="sms-paste-input" class="field-label" style="margin-bottom: 8px; display: block">
+              Paste M-PESA SMS messages (one per line)
+            </label>
+            <textarea
+              id="sms-paste-input"
+              class="sms-textarea"
+              placeholder="UB24K9X1M2 Confirmed. Ksh1,500.00 sent to JANE WANJIKU 0712345678 on 12/10/25 at 2:15 PM. New M-PESA balance is Ksh8,450.00. Transaction cost, Ksh23.00."
+            ></textarea>
+            <div class="sms-actions">
+              <button type="button" id="clear-paste-btn" class="btn btn-ghost">Clear</button>
+              <button type="button" id="parse-paste-btn" class="btn btn-primary">
+                Extract Transactions
+              </button>
+            </div>
+          </div>
+
+          <!-- Progress Indicator -->
+          <div id="progress-box" class="progress-box hidden" aria-live="polite">
+            <div class="progress-header">
+              <span id="progress-label">Unlocking PDF…</span>
+              <span id="progress-pct" class="mono">0%</span>
+            </div>
+            <div class="progress-track">
+              <div id="progress-fill" class="progress-fill"></div>
+            </div>
+          </div>
+
+          <!-- Feedback / Error Banner -->
+          <div id="intake-alert" class="alert hidden" role="alert"></div>
+        </div>
+
+        <div class="intake-footer">
+          <span>Nothing is uploaded to any server — PDF unlocking happens strictly on your device.</span>
+          <button type="button" id="load-sample-btn" class="link-btn">
+            Try with sample M-PESA data
+          </button>
+        </div>
+      </section>
+
+      <!-- ==================== RESULTS STAGE ==================== -->
+      <section id="results-stage" class="results-stage hidden" aria-label="Extracted Cash-Flow Results">
+        <div class="results-topbar">
+          <div class="results-title-group">
+            <h2 id="results-heading">M-PESA Statement</h2>
+            <div id="results-meta-chips" class="meta-chips"></div>
+          </div>
+
+          <div class="results-actions">
+            <button type="button" id="download-xlsx-btn" class="btn btn-primary">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                <polyline points="7 10 12 15 17 10" />
+                <line x1="12" y1="15" x2="12" y2="3" />
+              </svg>
+              <span>Download Excel (.xlsx)</span>
+            </button>
+            <button type="button" id="download-csv-btn" class="btn btn-secondary">
+              Download CSV
+            </button>
+            <button type="button" id="start-over-btn" class="btn btn-ghost">
+              Upload another
+            </button>
+          </div>
+        </div>
+
+        <!-- 4 Cash-Flow Summary KPIs -->
+        <div class="kpi-strip">
+          <div class="kpi-card">
+            <div class="kpi-label">Total Money In</div>
+            <div id="kpi-money-in" class="kpi-value is-in">Ksh 0.00</div>
+            <div id="kpi-money-in-sub" class="kpi-sub">0 inflows</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Money Out (Principal)</div>
+            <div id="kpi-money-out" class="kpi-value is-out">Ksh 0.00</div>
+            <div id="kpi-money-out-sub" class="kpi-sub">0 outflows</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Transaction Fees</div>
+            <div id="kpi-fees" class="kpi-value">Ksh 0.00</div>
+            <div id="kpi-fees-sub" class="kpi-sub">Total debit: Ksh 0.00</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Net M-PESA Change</div>
+            <div id="kpi-net" class="kpi-value">Ksh 0.00</div>
+            <div id="kpi-net-sub" class="kpi-sub">Balance: —</div>
+          </div>
+        </div>
+
+        <!-- Workbook Sheet Preview Tabs -->
+        <div class="workbook-panel">
+          <div class="sheet-tabs" role="tablist" aria-label="Workbook sheets">
+            <button
+              type="button"
+              id="tab-transactions"
+              class="sheet-tab"
+              role="tab"
+              aria-selected="true"
+              aria-controls="panel-transactions"
+            >
+              Transactions <span id="count-transactions" class="tab-count">0</span>
+            </button>
+            <button
+              type="button"
+              id="tab-summary"
+              class="sheet-tab"
+              role="tab"
+              aria-selected="false"
+              aria-controls="panel-summary"
+            >
+              Summary
+            </button>
+            <button
+              type="button"
+              id="tab-unparsed"
+              class="sheet-tab"
+              role="tab"
+              aria-selected="false"
+              aria-controls="panel-unparsed"
+            >
+              Unparsed Confirmed <span id="count-unparsed" class="tab-count">0</span>
+            </button>
+            <button
+              type="button"
+              id="tab-failed"
+              class="sheet-tab"
+              role="tab"
+              aria-selected="false"
+              aria-controls="panel-failed"
+            >
+              Failed or Cancelled <span id="count-failed" class="tab-count">0</span>
+            </button>
+          </div>
+
+          <!-- Sheet 1: Transactions -->
+          <div id="panel-transactions" role="tabpanel" aria-labelledby="tab-transactions">
+            <div class="table-toolbar">
+              <div class="toolbar-filters">
+                <input
+                  type="search"
+                  id="tx-search"
+                  class="search-input"
+                  placeholder="Search payee, receipt no., reference, phone…"
+                  aria-label="Search transactions"
+                />
+                <select id="tx-type-filter" class="filter-select" aria-label="Filter by transaction type">
+                  <option value="">All transaction types</option>
+                </select>
+                <select id="tx-direction-filter" class="filter-select" aria-label="Filter by direction">
+                  <option value="">All directions</option>
+                  <option value="In">Money In</option>
+                  <option value="Out">Money Out</option>
+                  <option value="Information">Information</option>
+                </select>
+              </div>
+              <span id="tx-filter-count" class="toolbar-count"></span>
+            </div>
+
+            <div class="table-scroll">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Date &amp; Time</th>
+                    <th>Receipt No.</th>
+                    <th>Payee / Counterparty</th>
+                    <th>Type</th>
+                    <th>Reference</th>
+                    <th class="num-col">Money In</th>
+                    <th class="num-col">Money Out</th>
+                    <th class="num-col">Fee</th>
+                    <th class="num-col">Net Change</th>
+                    <th class="num-col">Balance</th>
+                  </tr>
+                </thead>
+                <tbody id="tx-table-body"></tbody>
+              </table>
+            </div>
+
+            <div id="tx-empty-state" class="empty-state hidden">
+              <p><strong>No transactions matched.</strong></p>
+              <p id="tx-empty-hint">Try adjusting your search filter or check the extracted PDF text below.</p>
+            </div>
+
+            <div id="tx-pagination" class="pagination-bar hidden">
+              <span id="tx-page-info"></span>
+              <div class="pagination-controls">
+                <button type="button" id="tx-prev-page" class="btn btn-secondary" style="height: 32px; padding: 0 12px; font-size: 13px">Previous</button>
+                <button type="button" id="tx-next-page" class="btn btn-secondary" style="height: 32px; padding: 0 12px; font-size: 13px">Next</button>
+              </div>
+            </div>
+
+            <details id="raw-pdf-diagnostic" class="diagnostic-details hidden">
+              <summary>Inspect extracted PDF text (troubleshooting)</summary>
+              <pre id="raw-pdf-preview" class="diagnostic-pre"></pre>
+            </details>
+          </div>
+
+          <!-- Sheet 2: Summary -->
+          <div id="panel-summary" class="summary-content hidden" role="tabpanel" aria-labelledby="tab-summary">
+            <div class="summary-grid-top">
+              <div class="summary-block">
+                <h3>Overall Position</h3>
+                <div class="summary-table-wrap">
+                  <table class="data-table">
+                    <thead>
+                      <tr>
+                        <th>Metric</th>
+                        <th class="num-col">Value</th>
+                      </tr>
+                    </thead>
+                    <tbody id="summary-overall-body"></tbody>
+                  </table>
+                </div>
+              </div>
+
+              <div class="summary-block">
+                <h3>Money In vs Money Out by Type</h3>
+                <div id="summary-chart-bars" class="chart-bars"></div>
+              </div>
+            </div>
+
+            <div class="summary-block">
+              <h3>Breakdown by Transaction Type</h3>
+              <div class="summary-table-wrap table-scroll">
+                <table class="data-table">
+                  <thead>
+                    <tr>
+                      <th>Transaction Type</th>
+                      <th class="num-col">Count</th>
+                      <th class="num-col">Amount</th>
+                      <th class="num-col">Fees</th>
+                      <th class="num-col">Money In</th>
+                      <th class="num-col">Money Out</th>
+                      <th class="num-col">Total Debit</th>
+                      <th class="num-col">Net Change</th>
+                    </tr>
+                  </thead>
+                  <tbody id="summary-type-body"></tbody>
+                </table>
+              </div>
+            </div>
+
+            <div class="summary-block">
+              <h3>Daily Cash Flow</h3>
+              <div class="summary-table-wrap table-scroll">
+                <table class="data-table">
+                  <thead>
+                    <tr>
+                      <th>Date</th>
+                      <th class="num-col">Money In</th>
+                      <th class="num-col">Money Out</th>
+                      <th class="num-col">Fees</th>
+                      <th class="num-col">Net Change</th>
+                    </tr>
+                  </thead>
+                  <tbody id="summary-daily-body"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+
+          <!-- Sheet 3: Unparsed Confirmed -->
+          <div id="panel-unparsed" class="hidden" role="tabpanel" aria-labelledby="tab-unparsed">
+            <div class="table-scroll">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Receipt No.</th>
+                    <th>Reason</th>
+                    <th>Raw Message</th>
+                  </tr>
+                </thead>
+                <tbody id="unparsed-table-body"></tbody>
+              </table>
+            </div>
+            <div id="unparsed-empty" class="empty-state hidden">
+              <p>All confirmed transactions were parsed cleanly.</p>
+            </div>
+          </div>
+
+          <!-- Sheet 4: Failed or Cancelled -->
+          <div id="panel-failed" class="hidden" role="tabpanel" aria-labelledby="tab-failed">
+            <div class="table-scroll">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Status</th>
+                    <th>Raw Message</th>
+                  </tr>
+                </thead>
+                <tbody id="failed-table-body"></tbody>
+              </table>
+            </div>
+            <div id="failed-empty" class="empty-state hidden">
+              <p>No failed or cancelled attempts found in this file.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <div class="footer-inner">
+        <span>M-PESA Receipts — Free static web app hosted on GitHub Pages.</span>
+        <span>
+          <a href="https://github.com/Mutua-Caleb/Mpesa-Receipts" target="_blank" rel="noopener noreferrer">
+            View source &amp; Python CLI on GitHub
+          </a>
+        </span>
+      </div>
+    </footer>
+
+    <script src="./vendor/exceljs.min.js"></script>
+    <script type="module" src="./js/app.js"></script>
+  </body>
+</html>
